@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@fontsource-variable/google-sans": "6.0.1",
-    "@fontsource-variable/noto-sans-khmer": "6.0.0",
     "@fontsource/source-code-pro": "6.0.2",
     "@joub/crypto": "*",
     "@joub/shared": "*",
