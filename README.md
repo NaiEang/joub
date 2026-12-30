@@ -25,7 +25,9 @@ npm run dev:api
 npm run dev:web
 ```
 
-Open http://localhost:5173. The page shows whether the database, file storage and live chat work. Press **Lock and send** to try the encrypted test message.
+Open http://localhost:5173 to see the campus screens. They show sample data from `apps/web/src/sample` until login and the API are ready.
+
+Open http://localhost:5173/setup to check that the database, file storage and live chat work on your laptop.
 
 ## Before you push
 

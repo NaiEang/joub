@@ -1,72 +1,56 @@
-import type { HealthReport } from '@joub/shared';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { checkApi } from './api.ts';
-import { testEncryption, type EncryptionTest } from './encryption-test.ts';
+import { useEffect, useState } from 'react';
+import { Link } from './components/Link.tsx';
+import { Sidebar } from './components/Sidebar.tsx';
+import { ChannelPage } from './pages/ChannelPage.tsx';
+import { PostsPage } from './pages/PostsPage.tsx';
+import { PrivateChatPage } from './pages/PrivateChatPage.tsx';
+import { Setup } from './pages/Setup.tsx';
+import { usePath } from './router.ts';
+import * as sample from './sample/data.ts';
 
-type Api = HealthReport | null | 'checking';
+const has = <T extends object>(object: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(object, key);
 
 export function App() {
-  const [api, setApi] = useState<Api>('checking');
-  const [text, setText] = useState('Exam notes at 7?');
-  const [result, setResult] = useState<EncryptionTest | null>(null);
-  const [error, setError] = useState('');
+  const path = usePath();
+  return path === '/setup' ? <Setup /> : <Campus path={path} />;
+}
 
-  const check = useCallback(async () => {
-    setApi('checking');
-    setApi(await checkApi());
-  }, []);
-  useEffect(() => { void check(); }, [check]);
+/** Everything a student sees after login. The content lives here so it stays when you change page. */
+function Campus({ path }: { path: string }) {
+  const [posts, setPosts] = useState(sample.posts);
+  const [gen1, setGen1] = useState(sample.gen1Messages);
+  const [chats, setChats] = useState(sample.privateMessages);
+  const [checked, setChecked] = useState<Partial<Record<sample.FriendId, boolean>>>({});
+  const [unread, setUnread] = useState<Partial<Record<string, number>>>(sample.unread);
 
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
-    setError('');
-    try {
-      setResult(await testEncryption(text));
-    } catch {
-      setResult(null);
-      setError('The message could not be locked. Write 1 to 500 characters and try again.');
+  const id = path.replace(/^\/(chat\/)?/, '');
+  useEffect(() => { setUnread((counts) => (counts[id] ? { ...counts, [id]: 0 } : counts)); }, [id]);
+
+  const page = () => {
+    // On a laptop "/" shows the feed. On a phone it shows the list (see style.css).
+    const channel = path === '/' ? 'feed' : id;
+    if (path.startsWith('/chat/') && has(sample.friends, id)) {
+      return (
+        <PrivateChatPage
+          key={id} friend={id} messages={chats[id]} checked={!!checked[id]}
+          onCheck={() => setChecked({ ...checked, [id]: true })}
+          onSend={(message) => setChats((all) => ({ ...all, [id]: [...all[id], message] }))}
+        />
+      );
     }
+    if (path === '/gen1-chat') return <ChannelPage messages={gen1} onSend={(message) => setGen1((all) => [...all, message])} />;
+    if (path === `/${channel}` || path === '/') {
+      if (has(sample.postChannels, channel)) {
+        return <PostsPage key={channel} {...sample.postChannels[channel]} posts={posts[channel]} onChange={(next) => setPosts({ ...posts, [channel]: next })} />;
+      }
+    }
+    return <div className="missing"><h1>This page does not exist</h1><Link href="/">Go to the feed</Link></div>;
   };
 
   return (
-    <div className="app">
-      <aside>
-        <h1>Joub</h1>
-        <p>Project setup</p>
-      </aside>
-      <main>
-        <section>
-          <div className="row">
-            <h2>Cloudflare API</h2>
-            <button type="button" className="quiet" onClick={() => void check()}>Check again</button>
-          </div>
-          <ApiStatus api={api} />
-        </section>
-        <section>
-          <h2>Locked test message</h2>
-          <p>Dara sends Sreyleak a message. Both test users run in this browser tab.</p>
-          <form onSubmit={(e) => void send(e)}>
-            <input aria-label="Message" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
-            <button type="submit">Lock and send</button>
-          </form>
-          {error && <p role="alert" className="bad">{error}</p>}
-          {result && (
-            <dl>
-              <dt>Dara writes</dt><dd>{result.sent}</dd>
-              <dt>The server would see</dt><dd className="locked">{result.serverSees}</dd>
-              <dt>Sreyleak reads</dt><dd>{result.received}</dd>
-              <dt>Safety code</dt><dd className="code">{result.safetyCode}</dd>
-            </dl>
-          )}
-        </section>
-      </main>
+    <div className="app" data-list={path === '/' || undefined}>
+      <Sidebar path={path === '/' ? '/feed' : path} unread={unread} />
+      <main>{page()}</main>
     </div>
   );
-}
-
-function ApiStatus({ api }: { api: Api }) {
-  if (api === 'checking') return <p>Checking…</p>;
-  if (!api) return <p className="bad">The API is not running. Start it with <code>npm run dev:api</code>.</p>;
-  const parts = [['Database', api.checks.database], ['File storage', api.checks.files], ['Live chat', api.checks.liveChat]] as const;
-  return <ul>{parts.map(([name, ok]) => <li key={name} className={ok ? 'good' : 'bad'}>{name}: {ok ? 'working' : 'not working'}</li>)}</ul>;
 }
