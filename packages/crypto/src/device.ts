@@ -28,7 +28,7 @@ const open = (body: string): MlsMessage => {
 
 /**
  * One user's browser. Private keys stay inside this object and are lost when the page closes.
- * Week 2: save them in IndexedDB, locked with a WebCrypto key that cannot be exported.
+ * Week 2: save them in IndexedDB, locked with a key made from the app-lock password.
  */
 export class Device {
   readonly userId: string;

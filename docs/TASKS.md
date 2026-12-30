@@ -17,7 +17,7 @@ Tick a box in the same pull request that finishes it.
 
 - [ ] Server: sign up with an invite, admin approval, login, roles, second login step
 - [ ] Server: password hashing with Argon2id inside a Durable Object (free Workers allow only 10 ms)
-- [ ] Encryption: keep private keys in IndexedDB, locked with a WebCrypto key that cannot be exported; upload public keys
+- [ ] Encryption: keep private keys in IndexedDB, locked with a key made from the app-lock password (Argon2id); upload public keys. A WebCrypto key saved in the browser is not enough, because it can be copied with the browser profile
 - [ ] Encryption: safety code screen data
 - [ ] App: login, feed, open channels
 - [ ] Not assigned: shared PDFs in open channels
