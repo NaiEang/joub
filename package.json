@@ -2,7 +2,7 @@
   "name": "joub",
   "private": true,
   "type": "module",
-  "license": "AGPL-3.0-only",
+  "license": "UNLICENSED",
   "engines": {
     "node": ">=22.19.0"
   },
@@ -11,22 +11,18 @@
     "packages/*"
   ],
   "scripts": {
-    "setup": "npm run db:migrate -w @joub/api",
+    "setup": "npm run build -w @joub/web && npm run db:migrate -w @joub/api",
     "dev:api": "npm run dev -w @joub/api",
-    "dev:app": "npm run dev -w @joub/desktop",
+    "dev:web": "npm run dev -w @joub/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @joub/web && npm run build -w @joub/api",
+    "deploy": "npm run build -w @joub/web && npm run deploy -w @joub/api",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "typescript": "7.1.2",
     "@types/node": "^22.0.0",
     "vitest": "5.1.2"
-  },
-  "overrides": {
-    "zod": "^4.6.6",
-    "uuid": "^14.0.0",
-    "semver": "^7.8.6"
   }
 }

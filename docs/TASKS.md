@@ -8,7 +8,7 @@ Tick a box in the same pull request that finishes it.
 - [x] First database design (`apps/api/migrations/0001_start.sql`)
 - [x] One locked message between two test users
 - [ ] Everyone runs the app on their own laptop
-- [ ] Cloudflare account, second login step, first live `/health`
+- [ ] Cloudflare account, second login step, first live `/api/health`
 - [ ] Finish the Figma screens
 
 ## Week 1: base
@@ -17,7 +17,7 @@ Tick a box in the same pull request that finishes it.
 
 - [ ] Server: sign up with an invite, admin approval, login, roles, second login step
 - [ ] Server: password hashing with Argon2id inside a Durable Object (free Workers allow only 10 ms)
-- [ ] Encryption: keep private keys on the device with Electron `safeStorage`, upload public keys
+- [ ] Encryption: keep private keys in IndexedDB, locked with a WebCrypto key that cannot be exported; upload public keys
 - [ ] Encryption: safety code screen data
 - [ ] App: login, feed, open channels
 - [ ] Not assigned: shared PDFs in open channels
@@ -29,13 +29,14 @@ Tick a box in the same pull request that finishes it.
 
 - [ ] Server: `Inbox` passes on locked messages and holds them until the student is online
 - [ ] Server: store locked files in R2
-- [ ] Encryption: replace the in-memory `store.ts` with an encrypted local database
+- [ ] Encryption: save chats in the same locked IndexedDB, and stop two open tabs from using one chat at the same time
 - [ ] Encryption: lock files before upload (text, voice messages, video, PDFs)
-- [ ] App: chat screens
+- [ ] Encryption: change the chat keys regularly (MLS updates)
+- [ ] App: chat screens, also on a phone
 
 ## Week 3: calls
 
-**Done when:** two laptops can make a checked call.
+**Done when:** two browsers on two laptops can make a checked call.
 
 - [ ] Server: call setup, TURN relay, daily backup
 - [ ] Encryption: one-to-one calls, call code, recovery key

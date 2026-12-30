@@ -9,9 +9,9 @@ const env = (databaseWorks = true) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('GET /health', () => {
+describe('GET /api/health', () => {
   it('says ok when every part works', async () => {
-    const res = await app.request('/health', {}, env());
+    const res = await app.request('/api/health', {}, env());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, checks: { database: true, files: true, liveChat: true } });
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
@@ -19,7 +19,7 @@ describe('GET /health', () => {
 
   it('names the broken part without leaking details', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await app.request('/health', {}, env(false));
+    const res = await app.request('/api/health', {}, env(false));
     const text = await res.text();
     expect(res.status).toBe(503);
     expect(JSON.parse(text).checks.database).toBe(false);
@@ -27,6 +27,6 @@ describe('GET /health', () => {
   });
 });
 
-it('returns 404 for unknown pages', async () => {
-  expect((await app.request('/nope', {}, env())).status).toBe(404);
+it('returns 404 for unknown API addresses', async () => {
+  expect((await app.request('/api/nope', {}, env())).status).toBe(404);
 });
