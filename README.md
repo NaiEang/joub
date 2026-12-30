@@ -58,25 +58,23 @@ The work plan is in [docs/TASKS.md](docs/TASKS.md).
 
 ## Put Joub on Cloudflare
 
-The website and the API go live together, at one address. One person does this once, inside `apps/api`:
+The website and the API go live together, at one address. The live database `joub-db` and the file storage `joub-files` already exist.
+
+Log in once with `npx wrangler login`, using the team's Cloudflare account.
+
+When there is a new file in `apps/api/migrations`, update the live database first:
 
 ```
-npx wrangler login
-npx wrangler d1 create joub-db
-npx wrangler r2 bucket create joub-files
+npm run db:migrate:live -w @joub/api
 ```
 
-Copy the `database_id` it prints into `apps/api/wrangler.jsonc`, then run:
-
-```
-npm run db:migrate:live
-```
-
-To publish, now and after every change, run this in the main folder:
+To publish, run this in the main folder:
 
 ```
 npm run deploy
 ```
+
+If Wrangler offers to change `wrangler.jsonc` or to use the live database for local work, answer **no**.
 
 ## Encryption
 

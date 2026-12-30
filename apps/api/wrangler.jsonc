@@ -6,9 +6,9 @@
   // The website and the API share one address. Only /api/* reaches our code; the rest are website files.
   "assets": { "directory": "../web/dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   "observability": { "enabled": true },
-  // Replace database_id with the real one from "npx wrangler d1 create joub-db". It is not a secret.
+  // The id only names the live database. It is not a secret. Your laptop still uses its own local copy.
   "d1_databases": [
-    { "binding": "DB", "database_name": "joub-db", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "joub-db", "database_id": "902a86dc-1c25-4b3c-ab8f-ff4b1eaa8308", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "joub-files" }],
   "durable_objects": { "bindings": [{ "name": "INBOX", "class_name": "Inbox" }] },
