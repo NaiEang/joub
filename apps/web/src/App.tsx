@@ -1,6 +1,7 @@
 import type { HealthReport } from '@joub/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { EncryptionTest } from '../../bridge.ts';
+import { checkApi } from './api.ts';
+import { testEncryption, type EncryptionTest } from './encryption-test.ts';
 
 type Api = HealthReport | null | 'checking';
 
@@ -12,7 +13,7 @@ export function App() {
 
   const check = useCallback(async () => {
     setApi('checking');
-    setApi(await window.joub.checkApi());
+    setApi(await checkApi());
   }, []);
   useEffect(() => { void check(); }, [check]);
 
@@ -20,7 +21,7 @@ export function App() {
     event.preventDefault();
     setError('');
     try {
-      setResult(await window.joub.testEncryption(text));
+      setResult(await testEncryption(text));
     } catch {
       setResult(null);
       setError('The message could not be locked. Write 1 to 500 characters and try again.');
@@ -43,7 +44,7 @@ export function App() {
         </section>
         <section>
           <h2>Locked test message</h2>
-          <p>Dara sends Sreyleak a message. Both test users run on this laptop.</p>
+          <p>Dara sends Sreyleak a message. Both test users run in this browser tab.</p>
           <form onSubmit={(e) => void send(e)}>
             <input aria-label="Message" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
             <button type="submit">Lock and send</button>

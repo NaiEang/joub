@@ -26,11 +26,19 @@ CREATE TABLE devices (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  key_bundle TEXT NOT NULL, -- KeyBundle as JSON, public keys only
   last_seen_at INTEGER,
   logged_out_at INTEGER
 ) STRICT;
 CREATE INDEX devices_by_user ON devices(user_id);
+
+-- One-time public keys. Give each one out once, then delete it.
+CREATE TABLE key_packages (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  body TEXT NOT NULL, -- KeyPackage, base64
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+) STRICT;
+CREATE INDEX key_packages_by_device ON key_packages(device_id);
 
 CREATE TABLE channels (
   id TEXT PRIMARY KEY,
@@ -64,7 +72,7 @@ CREATE TABLE dm_messages (
   id TEXT PRIMARY KEY,
   sender_id TEXT NOT NULL REFERENCES users(id),
   receiver_id TEXT NOT NULL REFERENCES users(id),
-  kind TEXT NOT NULL CHECK (kind IN ('first', 'normal')),
+  kind TEXT NOT NULL CHECK (kind IN ('invite', 'message')),
   body TEXT NOT NULL, -- ciphertext, base64
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   delivered_at INTEGER

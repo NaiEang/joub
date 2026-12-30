@@ -27,3 +27,11 @@ dt { font-weight: 700; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .locked { background: var(--sand); padding: 10px 12px; border-radius: 8px; font: 13px/1.5 Consolas, monospace; max-height: 110px; overflow: auto; }
 .code { font: 15px/1.6 Consolas, monospace; }
+@media (max-width: 700px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  aside { padding: 16px; }
+  main { padding: 16px; }
+  section { padding: 16px; }
+  form { flex-direction: column; }
+  dl { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,113 +1,173 @@
+import type { EncryptedMessage, KeyPackage } from '@joub/shared';
 import {
-  CiphertextMessageType, Fingerprint, IdentityKeyPair, KEMKeyPair, KEMPublicKey, KyberPreKeyRecord,
-  PreKeyBundle, PreKeyRecord, PreKeySignalMessage, PrivateKey, ProtocolAddress, PublicKey,
-  SignalMessage, SignedPreKeyRecord, processPreKeyBundle, signalDecrypt, signalDecryptPreKey, signalEncrypt,
-} from '@signalapp/libsignal-client';
-import { randomInt } from 'node:crypto';
-import type { EncryptedMessage, KeyBundle } from '@joub/shared';
-import { MemoryIdentities, MemoryKyberPreKeys, MemoryPreKeys, MemorySessions, MemorySignedPreKeys } from './store.ts';
+  base64ToBytes, bytesToBase64, createApplicationMessage, createCommit, createGroup, decode,
+  defaultCredentialTypes, defaultKeyPackageEqualityConfig, defaultKeyRetentionConfig, defaultLifetimeConfig, defaultPaddingConfig,
+  encode, generateKeyPackage, generateKeyPackageWithKey, generateSignatureKeyPair,
+  getCiphersuiteImpl, getGroupMembers, joinGroup, makeKeyPackageRef, mlsMessageDecoder, mlsMessageEncoder,
+  processKeyPackage, processMessage, protocolVersions, wireformats, zeroOutUint8Array,
+  type CiphersuiteImpl, type ClientState, type Credential, type LeafNode, type MlsContext, type MlsMessage,
+  type SignatureKeyPair,
+} from 'ts-mls';
 
-const DEVICE_ID = 1;
-const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
-const fromBase64 = (text: string) => new Uint8Array(Buffer.from(text, 'base64'));
-const toBytes = (text: string) => new Uint8Array(Buffer.from(text, 'utf8'));
+// MLS (RFC 9420) with the encryption built into the browser: X25519, AES-128-GCM, SHA-256, Ed25519.
+const SUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
 
-/** One user's laptop. Private keys stay inside this object. */
+type OwnKeyPackage = Awaited<ReturnType<typeof generateKeyPackage>>;
+
+const text = new TextEncoder();
+const basic = (userId: string): Credential => ({ credentialType: defaultCredentialTypes.basic, identity: text.encode(userId) });
+const userIdOf = (credential: Credential) => {
+  if (credential.credentialType !== defaultCredentialTypes.basic || !('identity' in credential)) throw new Error('Unknown kind of identity');
+  return new TextDecoder('utf-8', { fatal: true }).decode(credential.identity as Uint8Array);
+};
+const open = (body: string): MlsMessage => {
+  const message = decode(mlsMessageDecoder, base64ToBytes(body));
+  if (!message) throw new Error('This is not a valid message');
+  return message;
+};
+
+/**
+ * One user's browser. Private keys stay inside this object and are lost when the page closes.
+ * Week 2: save them in IndexedDB, locked with a WebCrypto key that cannot be exported.
+ */
 export class Device {
   readonly userId: string;
-  #identity: IdentityKeyPair;
-  #registrationId: number;
-  #address: ProtocolAddress;
-  #sessions = new MemorySessions();
-  #identities: MemoryIdentities;
-  #preKeys = new MemoryPreKeys();
-  #signedPreKeys = new MemorySignedPreKeys();
-  #kyberPreKeys = new MemoryKyberPreKeys();
-  #bundle!: KeyBundle;
+  #suite: CiphersuiteImpl;
+  #signing: SignatureKeyPair;
+  #context: MlsContext;
+  /** The first key we saw for each person. A different key later is refused. */
+  #trusted = new Map<string, string>();
+  #unused = new Map<string, OwnKeyPackage>();
+  #chats = new Map<string, ClientState>();
+  #work: Promise<unknown> = Promise.resolve();
 
-  private constructor(userId: string) {
+  private constructor(userId: string, suite: CiphersuiteImpl, signing: SignatureKeyPair) {
     this.userId = userId;
-    this.#identity = IdentityKeyPair.generate();
-    this.#registrationId = randomInt(1, 16381);
-    this.#address = ProtocolAddress.new(userId, DEVICE_ID);
-    this.#identities = new MemoryIdentities(this.#identity.privateKey, this.#registrationId);
+    this.#suite = suite;
+    this.#signing = signing;
+    this.#trusted.set(userId, bytesToBase64(signing.publicKey));
+    this.#context = {
+      cipherSuite: suite,
+      clientConfig: {
+        lifetimeConfig: defaultLifetimeConfig,
+        keyPackageEqualityConfig: defaultKeyPackageEqualityConfig,
+        paddingConfig: defaultPaddingConfig,
+        // Keep the keys of up to 100 late messages, and still open a chat after 1000 lost ones.
+        keyRetentionConfig: { ...defaultKeyRetentionConfig, retainKeysForGenerations: 100, maximumForwardRatchetSteps: 1000 },
+      },
+      authService: {
+        batchSize: 1,
+        validateCredentialBatch: async (batches) => {
+          for (const { credential, signaturePublicKey } of batches.flat()) {
+            const id = userIdOf(credential);
+            const known = this.#trusted.get(id);
+            const key = bytesToBase64(signaturePublicKey);
+            if (known === undefined) this.#trusted.set(id, key);
+            else if (known !== key) return { kind: 'error', error: `The key of ${id} changed` };
+          }
+          return { kind: 'ok' };
+        },
+      },
+    };
   }
 
   static async create(userId: string): Promise<Device> {
-    const device = new Device(userId);
-    await device.#makeKeys();
-    return device;
+    const suite = await getCiphersuiteImpl(SUITE);
+    return new Device(userId, suite, await generateSignatureKeyPair(suite));
   }
 
-  async #makeKeys() {
-    const now = Date.now();
-    const sign = (key: Uint8Array) => this.#identity.privateKey.sign(new Uint8Array(key));
-
-    const oneTime = PrivateKey.generate();
-    await this.#preKeys.savePreKey(1, PreKeyRecord.new(1, oneTime.getPublicKey(), oneTime));
-
-    const signed = PrivateKey.generate();
-    const signedPublic = signed.getPublicKey();
-    const signedSignature = sign(signedPublic.serialize());
-    await this.#signedPreKeys.saveSignedPreKey(1, SignedPreKeyRecord.new(1, now, signedPublic, signed, signedSignature));
-
-    const kyber = KEMKeyPair.generate();
-    const kyberPublic = kyber.getPublicKey().serialize();
-    const kyberSignature = sign(kyberPublic);
-    await this.#kyberPreKeys.saveKyberPreKey(1, KyberPreKeyRecord.new(1, now, kyber, kyberSignature));
-
-    this.#bundle = {
-      registrationId: this.#registrationId,
-      deviceId: DEVICE_ID,
-      identityKey: toBase64(this.#identity.publicKey.serialize()),
-      signedPreKey: { id: 1, publicKey: toBase64(signedPublic.serialize()), signature: toBase64(signedSignature) },
-      kyberPreKey: { id: 1, publicKey: toBase64(kyberPublic), signature: toBase64(kyberSignature) },
-      oneTimePreKey: { id: 1, publicKey: toBase64(oneTime.getPublicKey().serialize()) },
-    };
+  /** New one-time public keys. Safe to upload. */
+  async newKeyPackage(): Promise<KeyPackage> {
+    const own = await generateKeyPackageWithKey({ credential: basic(this.userId), signatureKeyPair: this.#signing, cipherSuite: this.#suite });
+    this.#unused.set(bytesToBase64(await makeKeyPackageRef(own.publicPackage, this.#suite.hash)), own);
+    return bytesToBase64(encode(mlsMessageEncoder, {
+      keyPackage: own.publicPackage, wireformat: wireformats.mls_key_package, version: protocolVersions.mls10,
+    }));
   }
 
-  /** Public keys only. Safe to upload. */
-  publicBundle(): KeyBundle { return structuredClone(this.#bundle); }
+  /** Opens a private chat. Send the invite to the other person first. */
+  startChat(peerId: string, peerKeys: KeyPackage): Promise<EncryptedMessage> {
+    return this.#oneAtATime(async () => {
+      if (this.#chats.has(peerId)) throw new Error('This chat is already open');
+      const message = open(peerKeys);
+      if (message.wireformat !== wireformats.mls_key_package) throw new Error('These are not public keys');
+      if (userIdOf(message.keyPackage.leafNode.credential) !== peerId) throw new Error('These keys belong to someone else');
 
-  /** Use someone's public keys to start a private chat. Throws if a signature is wrong or their key changed. */
-  async startChat(peerId: string, b: KeyBundle): Promise<void> {
-    const bundle = PreKeyBundle.new(
-      b.registrationId, b.deviceId,
-      b.oneTimePreKey?.id ?? null,
-      b.oneTimePreKey ? PublicKey.deserialize(fromBase64(b.oneTimePreKey.publicKey)) : null,
-      b.signedPreKey.id, PublicKey.deserialize(fromBase64(b.signedPreKey.publicKey)), fromBase64(b.signedPreKey.signature),
-      PublicKey.deserialize(fromBase64(b.identityKey)),
-      b.kyberPreKey.id, KEMPublicKey.deserialize(fromBase64(b.kyberPreKey.publicKey)), fromBase64(b.kyberPreKey.signature),
-    );
-    await processPreKeyBundle(bundle, this.#peer(peerId), this.#address, this.#sessions, this.#identities);
+      const context = this.#context;
+      const own = await generateKeyPackageWithKey({ credential: basic(this.userId), signatureKeyPair: this.#signing, cipherSuite: this.#suite });
+      const state = await createGroup({
+        context, groupId: text.encode(crypto.randomUUID()), keyPackage: own.publicPackage, privateKeyPackage: own.privatePackage,
+      });
+      const add = await processKeyPackage({ context, state, keyPackage: message.keyPackage });
+      const commit = await createCommit({ context, state, extraProposals: [add], ratchetTreeExtension: true });
+      if (!commit.welcome) throw new Error('The chat could not be opened');
+      commit.consumed.forEach(zeroOutUint8Array);
+      this.#chats.set(peerId, commit.newState);
+      return { kind: 'invite', body: bytesToBase64(encode(mlsMessageEncoder, commit.welcome)) };
+    });
   }
 
-  async lock(peerId: string, text: string): Promise<EncryptedMessage> {
-    const message = await signalEncrypt(toBytes(text), this.#peer(peerId), this.#address, this.#sessions, this.#identities);
-    return {
-      kind: message.type() === CiphertextMessageType.PreKey ? 'first' : 'normal',
-      body: toBase64(message.serialize()),
-    };
+  async lock(peerId: string, message: string): Promise<EncryptedMessage> {
+    return this.#oneAtATime(async () => {
+      const result = await createApplicationMessage({ context: this.#context, state: this.#chat(peerId), message: text.encode(message) });
+      this.#chats.set(peerId, result.newState);
+      result.consumed.forEach(zeroOutUint8Array);
+      return { kind: 'message', body: bytesToBase64(encode(mlsMessageEncoder, result.message)) };
+    });
   }
 
-  async unlock(peerId: string, message: EncryptedMessage): Promise<string> {
-    const body = fromBase64(message.body);
-    const peer = this.#peer(peerId);
-    const bytes = message.kind === 'first'
-      ? await signalDecryptPreKey(PreKeySignalMessage.deserialize(body), peer, this.#address, this.#sessions,
-          this.#identities, this.#preKeys, this.#signedPreKeys, this.#kyberPreKeys)
-      : await signalDecrypt(SignalMessage.deserialize(body), peer, this.#address, this.#sessions, this.#identities);
-    return Buffer.from(bytes).toString('utf8');
+  /** Reads a locked message. Returns null for an invite, which has no text. */
+  async unlock(peerId: string, incoming: EncryptedMessage): Promise<string | null> {
+    return this.#oneAtATime(async () => {
+      const message = open(incoming.body);
+      if (message.wireformat === wireformats.mls_welcome) {
+        await this.#join(peerId, message.welcome);
+        return null;
+      }
+      if (message.wireformat !== wireformats.mls_private_message) throw new Error('This message is not locked');
+      const result = await processMessage({
+        context: this.#context, state: this.#chat(peerId), message,
+        callback: () => 'reject', // nobody may add or remove people in a two-person chat
+      });
+      if (result.kind !== 'applicationMessage') throw new Error('Changes to a private chat are not allowed');
+      this.#chats.set(peerId, result.newState);
+      result.consumed.forEach(zeroOutUint8Array);
+      return new TextDecoder('utf-8', { fatal: true }).decode(result.message);
+    });
   }
 
   /** Both people see the same code if nobody replaced a key between them. */
   async safetyCode(peerId: string): Promise<string> {
-    const peerKey = await this.#identities.getIdentity(this.#peer(peerId));
-    if (!peerKey) throw new Error('Send or receive a message first');
-    const code = Fingerprint.new(5200, 2, toBytes(this.userId), this.#identity.publicKey, toBytes(peerId), peerKey)
-      .displayableFingerprint().toString();
-    return code.match(/.{1,5}/g)!.join(' ');
+    const peerKey = this.#trusted.get(peerId);
+    if (!peerKey || peerId === this.userId) throw new Error('Open a chat first');
+    const both = [[this.userId, bytesToBase64(this.#signing.publicKey)], [peerId, peerKey]].sort(([a], [b]) => (a! < b! ? -1 : 1));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-512', text.encode(JSON.stringify(['joub-safety-code-1', ...both]))));
+    const group = (i: number) => hash.slice(i * 5, i * 5 + 5).reduce((n, byte) => n * 256 + byte, 0) % 100_000;
+    return Array.from({ length: 12 }, (_, i) => String(group(i)).padStart(5, '0')).join(' ');
   }
 
-  #peer(id: string) { return ProtocolAddress.new(id, DEVICE_ID); }
+  async #join(peerId: string, welcome: Parameters<typeof joinGroup>[0]['welcome']) {
+    if (this.#chats.has(peerId)) throw new Error('This chat is already open');
+    const ref = welcome.secrets.map((s) => bytesToBase64(s.newMember)).find((r) => this.#unused.has(r));
+    const own = ref && this.#unused.get(ref);
+    if (!own) throw new Error('This invite is not for this device, or it was already used');
+    const state = await joinGroup({ context: this.#context, welcome, keyPackage: own.publicPackage, privateKeys: own.privatePackage });
+    const people = getGroupMembers(state).map((leaf: LeafNode) => userIdOf(leaf.credential)).sort();
+    if (people.length !== 2 || people.join('\n') !== [this.userId, peerId].sort().join('\n')) throw new Error('This invite is from someone else');
+    this.#unused.delete(ref);
+    this.#chats.set(peerId, state);
+  }
+
+  #chat(peerId: string): ClientState {
+    const state = this.#chats.get(peerId);
+    if (!state) throw new Error('Open a chat first');
+    return state;
+  }
+
+  /** Two actions at the same moment could reuse a key, so they wait for each other. */
+  #oneAtATime<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.#work.then(action);
+    this.#work = result.catch(() => {});
+    return result;
+  }
 }

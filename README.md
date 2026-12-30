@@ -1,6 +1,6 @@
 # Joub
 
-A private campus app for the ITC international program. Private messages, files and calls are end-to-end encrypted.
+A private campus website for the ITC international program. Private messages are end-to-end encrypted, and files and calls will be too.
 
 ## Start (first time)
 
@@ -22,10 +22,10 @@ npm run dev:api
 ```
 
 ```
-npm run dev:app
+npm run dev:web
 ```
 
-The app opens and shows whether the database, file storage and live chat work. Press **Lock and send** to try the encrypted test message.
+Open http://localhost:5173. The page shows whether the database, file storage and live chat work. Press **Lock and send** to try the encrypted test message.
 
 ## Before you push
 
@@ -41,22 +41,22 @@ This checks types, runs the tests and builds everything. GitHub runs the same ch
 |---|---|---|
 | `apps/api` | Cloudflare Workers API, database tables, live chat | Server and deployment |
 | `packages/crypto` | Locks and unlocks messages, safety codes | Encryption and calls |
-| `apps/desktop` | Electron app and screens | App and testing |
-| `packages/shared` | Data shapes the app and API both use | Everyone |
+| `apps/web` | The website and its screens | App and testing |
+| `packages/shared` | Data shapes the website and API both use | Everyone |
 
 The work plan is in [docs/TASKS.md](docs/TASKS.md).
 
 ## Security rules
 
-1. Private keys never leave the laptop. The API only accepts the shapes in `packages/shared`.
-2. The screens cannot use Node.js. They ask the main process through `apps/desktop/src/bridge.ts`.
+1. Private keys never leave the browser. The API only accepts the shapes in `packages/shared`.
+2. Never load scripts, fonts or trackers from another website. `apps/web/public/_headers` blocks them.
 3. Never write our own cryptography. Use `packages/crypto`.
 4. Never commit secrets. Local ones go in `apps/api/.dev.vars`, live ones in `npx wrangler secret put NAME`.
 5. Never edit a database migration that is already live. Add a new one.
 
-## Put the API on Cloudflare
+## Put Joub on Cloudflare
 
-One person does this once, inside `apps/api`:
+The website and the API go live together, at one address. One person does this once, inside `apps/api`:
 
 ```
 npx wrangler login
@@ -64,19 +64,25 @@ npx wrangler d1 create joub-db
 npx wrangler r2 bucket create joub-files
 ```
 
-Copy the `database_id` it prints into `apps/api/wrangler.jsonc`, then:
+Copy the `database_id` it prints into `apps/api/wrangler.jsonc`, then run:
 
 ```
 npm run db:migrate:live
+```
+
+To publish, now and after every change, run this in the main folder:
+
+```
 npm run deploy
 ```
 
-Open the address it prints with `/health` at the end. To use the live API, set `JOUB_API_URL` to that address before `npm run dev:app`.
+## Encryption
 
-## Encryption library
+We use MLS (RFC 9420), an open standard for encrypted chat, through the `ts-mls` library. Signal's official library does not run in a browser.
 
-We use Signal's `@signalapp/libsignal-client`.
+Limits to write in the report:
 
-- Signal does not support use outside its own apps, so its version is fixed in `package.json`. Update it on purpose and run the tests.
-- Its license is AGPL-3.0. If we share the app with others, we must also share our source code under that license.
-- `overrides` in the main `package.json` force patched versions of three of its dependencies.
+- `ts-mls` has not had a formal security audit. Its version is fixed in `packages/crypto/package.json`. Update it on purpose and run the tests.
+- A website sends its code again on every visit. Someone who takes over our server could send code that reads messages. An installed app has less of this risk.
+- Old messages stay safe if a key is stolen later, but a stolen key can open new messages in that chat. Signal repairs this by itself. We do not yet.
+- `packages/crypto` trusts the first key it sees for a person. Two people must compare safety codes to be sure nobody is in the middle.

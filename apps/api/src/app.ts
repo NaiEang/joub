@@ -19,7 +19,7 @@ const works = async (name: string, check: () => Promise<unknown>) => {
   }
 };
 
-export const app = new Hono<{ Bindings: Env }>();
+export const app = new Hono<{ Bindings: Env }>().basePath('/api');
 app.use(secureHeaders());
 
 /** Shows whether every Cloudflare part is connected. */

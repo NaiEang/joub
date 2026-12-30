@@ -1,20 +1,13 @@
-// Shapes used by both the desktop app and the API.
+// Shapes used by both the website and the API.
 // Nothing here may ever contain a private key or readable private text.
 
-/** Public keys a device uploads so others can start a private chat. Base64 strings. */
-export interface KeyBundle {
-  registrationId: number;
-  deviceId: number;
-  identityKey: string;
-  signedPreKey: { id: number; publicKey: string; signature: string };
-  kyberPreKey: { id: number; publicKey: string; signature: string };
-  oneTimePreKey: { id: number; publicKey: string } | null;
-}
+/** One-time public keys. A device uploads many; each one starts one private chat. Base64. */
+export type KeyPackage = string;
 
 /** A locked message. This is all the server ever sees. */
 export interface EncryptedMessage {
-  /** "first" starts a session, "normal" continues one. */
-  kind: 'first' | 'normal';
+  /** "invite" opens a private chat, "message" is a normal message inside it. */
+  kind: 'invite' | 'message';
   /** Base64 ciphertext. */
   body: string;
 }
