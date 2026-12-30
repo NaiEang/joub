@@ -19,7 +19,9 @@ Tick a box in the same pull request that finishes it.
 - [ ] Server: password hashing with Argon2id inside a Durable Object (free Workers allow only 10 ms)
 - [ ] Encryption: keep private keys in IndexedDB, locked with a key made from the app-lock password (Argon2id); upload public keys. A WebCrypto key saved in the browser is not enough, because it can be copied with the browser profile
 - [ ] Encryption: safety code screen data
-- [ ] App: login, feed, open channels
+- [x] App: sidebar, feed, class channel and private chat screens with sample data
+- [ ] App: login and join screens
+- [ ] App: connect the feed and open channels to the API
 - [ ] Not assigned: shared PDFs in open channels
 - [ ] Not assigned: report a post, and a list of reports for moderators
 
@@ -32,7 +34,7 @@ Tick a box in the same pull request that finishes it.
 - [ ] Encryption: save chats in the same locked IndexedDB, and stop two open tabs from using one chat at the same time
 - [ ] Encryption: lock files before upload (text, voice messages, video, PDFs)
 - [ ] Encryption: change the chat keys regularly (MLS updates)
-- [ ] App: chat screens, also on a phone
+- [ ] App: connect the private chat screens to real messages
 
 ## Week 3: calls
 
